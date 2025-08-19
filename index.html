@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AdPayBot</title>
+<script src="https://libtl.com/sdk.js" data-zone="9731148" data-sdk="show_9731148"></script>
+<style>
+body { margin:0; font-family:'Segoe UI',Arial,sans-serif; background:#0f172a; color:white; }
+.container { max-width:480px; margin:auto; padding:15px; }
+.card { background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); border-radius:18px; padding:20px; margin-bottom:18px; box-shadow:0 3px 8px rgba(0,0,0,0.3); }
+.card h2 { margin-top:0; font-size:18px; color:#60a5fa; }
+button { width:100%; padding:12px; border:none; border-radius:12px; background:linear-gradient(to right,#3b82f6,#1e40af); color:white; font-weight:bold; cursor:pointer; transition:0.2s; }
+button:hover { transform:scale(1.02); }
+button:disabled { cursor:not-allowed; opacity:0.5; }
+input { width:100%; padding:10px; border-radius:8px; border:1px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.1); color:white; margin-bottom:10px; }
+.notification { background:rgba(0,0,0,0.8); padding:10px; border-radius:8px; text-align:center; margin-top:10px; display:none; animation:fadeIn 0.3s ease; }
+@keyframes fadeIn { from{opacity:0; transform:translateY(10px);} to{opacity:1; transform:translateY(0);} }
+ul { list-style:none; padding-left:0; }
+li { margin-bottom:5px; font-size:14px; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- ✅ كارت الانضمام للقناة -->
+  <div class="card" id="joinChannelCard">
+    <h2>📢 اشترك أولاً</h2>
+    <p>للإستمرار يجب أن تنضم لقناتنا:</p>
+    <a href="https://t.me/hajklalakkss" target="_blank">
+      <button>🔗 انضم للقناة</button>
+    </a>
+    <br><br>
+    <button onclick="confirmJoin()">✅ تم الانضمام</button>
+  </div>
+
+  <!-- 👥 عدد المستخدمين -->
+  <div class="card" id="usersCard" style="display:none;">
+    <h2>👥 Users</h2>
+    <p>Total Users: <span id="totalUsers">0</span></p>
+  </div>
+
+  <div class="card" id="balanceCard" style="display:none;">
+    <h2>💰 Balance</h2>
+    <p>Total Balance: <span id="totalBalance">0.000000</span> USD</p>
+    <p>Ads Earnings: <span id="adsEarnings">0.000000</span> USD</p>
+    <p>Referral Earnings: <span id="refEarnings">0.000000</span> USD</p>
+  </div>
+
+  <div class="card" id="adsCard" style="display:none;">
+    <h2>📺 Watch Ads (Unlimited)</h2>
+    <p>Each ad: 0.000050 USD</p>
+    <p>Watched: <span id="adsCount">0</span> ads</p>
+    <button onclick="watchAd()">Watch Ad</button>
+    <p id="status">Ready to watch (Unlimited)</p>
+  </div>
+
+  <div class="card" id="refCard" style="display:none;">
+    <h2>👥 Referrals</h2>
+    <p>Your Referral Link: <span id="refCode"></span></p>
+    <p>Total Referrals: <span id="refCount">0</span></p>
+    <ul id="refList"></ul>
+    <button onclick="copyReferral()">Copy Referral Link</button>
+  </div>
+
+  <div class="card" id="withdrawCard" style="display:none;">
+    <h2>💸 Withdraw</h2>
+    <p>Available Balance: <span id="withdrawBalance">0.000000</span> USD</p>
+    <p>Minimum withdrawal: 0.05 USD</p>
+    <input id="withdrawCwallet" type="text" placeholder="Enter your Cwallet ID">
+    <button onclick="requestWithdrawal()">Request Withdrawal</button>
+  </div>
+
+  <div id="notification" class="notification"></div>
+</div>
+
+<script>
+// ✅ شرط الانضمام للقناة
+function confirmJoin(){
+    localStorage.setItem("joinedChannel", "true");
+    document.getElementById("joinChannelCard").style.display = "none";
+    showMainCards();
+}
+function showMainCards(){
+    document.getElementById("usersCard").style.display = "block";
+    document.getElementById("balanceCard").style.display = "block";
+    document.getElementById("adsCard").style.display = "block";
+    document.getElementById("refCard").style.display = "block";
+    document.getElementById("withdrawCard").style.display = "block";
+}
+
+// التحقق عند الدخول
+window.addEventListener("load", ()=>{
+    if(localStorage.getItem("joinedChannel") === "true"){
+        document.getElementById("joinChannelCard").style.display = "none";
+        showMainCards();
+    }
+});
+
+// 📌 باقي كودك الأصلي (بدون تغيير) --------------------------
+
+// بيانات المستخدم
+let userData = JSON.parse(localStorage.getItem("userData")) || {};
+if(!userData.refCode){
+    const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+    let code = "hk";
+    for(let i=0;i<4;i++) code += chars.charAt(Math.floor(Math.random()*chars.length));
+    userData.refCode = code;
+    userData.balance = 0;
+    userData.adEarnings = 0;
+    userData.refEarnings = 0;
+    userData.adsCount = 0;
+    userData.referrals = 0;
+    userData.pendingWithdrawals = [];
+    saveUserData();
+}
+
+// تتبع كل المستخدمين
+let allUsers = JSON.parse(localStorage.getItem("allUsers")) || [];
+if(!allUsers.includes(userData.refCode)){
+    allUsers.push(userData.refCode);
+    localStorage.setItem("allUsers", JSON.stringify(allUsers));
+}
+
+function updateUserCount(){
+    document.getElementById("totalUsers").textContent = allUsers.length;
+}
+
+// سجل الإحالات
+let allReferrals = JSON.parse(localStorage.getItem("allReferrals")) || {};
+let usedRefs = JSON.parse(localStorage.getItem("usedRefs")) || [];
+
+// التحقق من إحالات الزائر
+const urlParams = new URLSearchParams(window.location.search);
+const refId = urlParams.get('startapp');
+if(refId && refId !== userData.refCode && !usedRefs.includes(refId)){
+    if(!allReferrals[refId]) allReferrals[refId] = { total:0, visitedBy:[] };
+    allReferrals[refId].visitedBy.push(userData.refCode);
+    allReferrals[refId].total += 0.001;
+    localStorage.setItem("allReferrals", JSON.stringify(allReferrals));
+    usedRefs.push(refId);
+    localStorage.setItem("usedRefs", JSON.stringify(usedRefs));
+    showNotification("🎉 You earned 0.001 USD from referral!");
+}
+
+// إضافة مكافآت الإحالات الحالية
+if(allReferrals[userData.refCode]){
+    const totalEarned = allReferrals[userData.refCode].total;
+    userData.balance += totalEarned;
+    userData.refEarnings += totalEarned;
+    userData.referrals = allReferrals[userData.refCode].visitedBy.length;
+    delete allReferrals[userData.refCode];
+    localStorage.setItem("allReferrals", JSON.stringify(allReferrals));
+}
+
+function saveUserData(){ localStorage.setItem("userData", JSON.stringify(userData)); }
+
+function updateDisplay(){
+    document.getElementById("totalBalance").textContent = userData.balance.toFixed(6);
+    document.getElementById("adsEarnings").textContent = userData.adEarnings.toFixed(6);
+    document.getElementById("refEarnings").textContent = userData.refEarnings.toFixed(6);
+    document.getElementById("adsCount").textContent = userData.adsCount;
+    document.getElementById("refCode").textContent = `https://t.me/Bot_ad_watchbot?startapp=${userData.refCode}`;
+    document.getElementById("refCount").textContent = userData.referrals;
+    document.getElementById("withdrawBalance").textContent = userData.balance.toFixed(6);
+    updateRefList();
+    updateUserCount();
+}
+
+function updateRefList(){
+    const refList = document.getElementById("refList");
+    refList.innerHTML = "";
+    allReferrals = JSON.parse(localStorage.getItem("allReferrals")) || {};
+    if(allReferrals[userData.refCode]){
+        allReferrals[userData.refCode].visitedBy.forEach(visitor=>{
+            const li = document.createElement("li");
+            li.textContent = `${visitor} → +0.001 USD`;
+            refList.appendChild(li);
+        });
+    }
+}
+
+function showNotification(msg,error=false){
+    const n=document.getElementById("notification");
+    n.textContent=msg;
+    n.style.display="block";
+    n.style.background=error?"rgba(220,38,38,0.8)":"rgba(16,185,129,0.8)";
+    setTimeout(()=>{n.style.display="none";},3000);
+}
+
+// الإعلان مع شرط اكتمال 15 ثانية فقط
+function watchAd(){
+    const button = document.querySelector('button[onclick="watchAd()"]');
+    if(button.disabled) return;
+
+    button.disabled = true;
+    button.style.opacity = 0.5;
+    const reward = 0.000050;
+    const status = document.getElementById("status");
+    let secondsElapsed = 0;
+    status.textContent = `Watching ad... ${secondsElapsed}s`;
+
+    const countdown = setInterval(() => {
+        secondsElapsed++;
+        status.textContent = `Watching ad... ${secondsElapsed}s`;
+        if(secondsElapsed >= 15){
+            clearInterval(countdown);
+            userData.balance += reward;
+            userData.adEarnings += reward;
+            userData.adsCount++;
+            saveUserData();
+            updateDisplay();
+            showNotification(`+${reward.toFixed(6)} USD earned!`);
+            status.textContent = "Ready to watch (Unlimited)";
+            button.disabled = false;
+            button.style.opacity = 1;
+            window.removeEventListener("beforeunload", handleLeave);
+        }
+    }, 1000);
+
+    function handleLeave(){
+        clearInterval(countdown);
+        status.textContent = "Ad canceled!";
+        button.disabled = false;
+        button.style.opacity = 1;
+        showNotification("❌ You exited the ad too early. No reward given.", true);
+        window.removeEventListener("beforeunload", handleLeave);
+    }
+
+    window.addEventListener("beforeunload", handleLeave);
+
+    if(typeof show_9731148 === "function"){
+        show_9731148().catch(err => {
+            clearInterval(countdown);
+            status.textContent = "Ad not loaded!";button.disabled = false;
+            button.style.opacity = 1;
+            showNotification("Ad failed to load.", true);
+            window.removeEventListener("beforeunload", handleLeave);
+        });
+    }
+}
+
+function copyReferral(){
+    const link = `https://t.me/Bot_ad_watchbot?startapp=${userData.refCode}`;
+    navigator.clipboard.writeText(link);
+    showNotification("Referral link copied!");
+}
+
+// طلب السحب للمطور (Telegram)
+function requestWithdrawal(){
+    const balance = userData.balance;
+    const cwalletId = document.getElementById("withdrawCwallet").value.trim();
+    if(balance < 0.05){ showNotification("❌ Minimum withdrawal is 0.05 USD",true); return; }
+    if(!cwalletId){ showNotification("❌ Please enter your Cwallet ID",true); return; }
+
+    const withdrawalRequest = {
+        userId: userData.refCode,
+        amount: balance,
+        cwallet: cwalletId,
+        date: new Date().toLocaleString()
+    };
+
+    const botToken = "8026760636:AAGJvdWkP_S6ogy-4yQi0XVuQrBJpZjdy1M";
+    const chatId = "7741750541";
+
+    const message = `🟢 طلب سحب جديد:
+💳 User: ${withdrawalRequest.userId}
+💰 Amount: ${withdrawalRequest.amount.toFixed(6)} USD
+🏦 Cwallet ID: ${withdrawalRequest.cwallet}
+📅 Date: ${withdrawalRequest.date}`;
+
+    const buttons = {
+        inline_keyboard: [
+            [
+                { text: "✅ قبول", callback_data: `approve_${withdrawalRequest.userId}_${withdrawalRequest.amount}_${withdrawalRequest.cwallet}` },
+                { text: "❌ رفض", callback_data: `reject_${withdrawalRequest.userId}` }
+            ],
+            [
+                { text: "Copy User ID", callback_data: `copy_user_${withdrawalRequest.userId}` },
+                { text: "Copy Amount", callback_data: `copy_amount_${withdrawalRequest.amount}` },
+                { text: "Copy Cwallet", callback_data: `copy_cwallet_${withdrawalRequest.cwallet}` }
+            ]
+        ]
+    };
+
+    fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({chat_id: chatId, text: message, reply_markup: buttons})
+    }).then(res => res.json())
+      .then(data => showNotification("✅ Withdrawal request sent to developer. Wait for approval."))
+      .catch(err => showNotification("❌ Failed to send request.", true));
+
+    userData.pendingWithdrawals.push(withdrawalRequest);
+    saveUserData();
+    updateDisplay();
+}
+
+// تحديث كل العروض
+updateDisplay();
+</script>
+</body>
+</html>
